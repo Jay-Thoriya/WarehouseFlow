@@ -126,10 +126,13 @@ class DataProcessor:
         
         try:
             # Detect the file format based on columns
-            columns = [col.upper() for col in df.columns]
+            columns = [str(col).upper() for col in df.columns]
             
             # Check if this is a combo SKUs file
-            if 'COMBO' in columns or any(col.startswith('SKU') and col[3:].isdigit() for col in columns):
+            has_combo = any('COMBO' in str(col).upper().strip() for col in df.columns)
+            has_sku_numbers = any(str(col).startswith('SKU') and str(col)[3:].isdigit() for col in columns)
+            
+            if has_combo or has_sku_numbers:
                 return self._process_combo_products_file(df, filename)
             
             # Check if this file has proper MSKU column
@@ -141,7 +144,7 @@ class DataProcessor:
             title_col = None
             
             for col in df.columns:
-                col_upper = col.upper()
+                col_upper = str(col).upper()
                 if col_upper in msku_columns and msku_col is None:
                     msku_col = col
                 if col_upper in title_columns and title_col is None:
@@ -211,7 +214,7 @@ class DataProcessor:
             
             # Find combo column
             for col in df.columns:
-                if 'combo' in col.lower():
+                if 'combo' in str(col).lower().strip():
                     combo_col = col
                     break
             
