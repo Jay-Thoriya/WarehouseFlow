@@ -37,26 +37,27 @@ class DataProcessor:
         
         try:
             # Read file into DataFrame
-            if file.filename.endswith('.xlsx'):
-                df = pd.read_excel(file)
+            if file.filename and file.filename.endswith('.xlsx'):
+                df = pd.read_excel(file.stream)
             else:
-                df = pd.read_csv(file)
+                df = pd.read_csv(file.stream)
             
             self.logger.info(f"Processing file: {file.filename}, rows: {len(df)}")
             
             # Process based on file type
+            filename = file.filename or 'unknown_file.csv'
             if file_type == 'orders':
-                result = self._process_orders_file(df, file.filename)
+                result = self._process_orders_file(df, filename)
             elif file_type == 'products':
-                result = self._process_products_file(df, file.filename)
+                result = self._process_products_file(df, filename)
             elif file_type == 'mappings':
-                result = self._process_mappings_file(df, file.filename)
+                result = self._process_mappings_file(df, filename)
             else:
                 result['message'] = f"Unknown file type: {file_type}"
                 return result
             
             # Log processing results
-            self._log_processing_result(file.filename, result)
+            self._log_processing_result(filename, result)
             
         except Exception as e:
             self.logger.error(f"Error processing file {file.filename}: {e}")
@@ -142,12 +143,11 @@ class DataProcessor:
                         continue
                     
                     # Create new product
-                    product = Product(
-                        msku=msku,
-                        title=str(row.get('Title', row.get('Product Name', ''))).strip()[:500],
-                        category=str(row.get('Category', '')).strip()[:100],
-                        hsn_code=str(row.get('HSN Code', row.get('HSN CODE', ''))).strip()[:20]
-                    )
+                    product = Product()
+                    product.msku = msku
+                    product.title = str(row.get('Title', row.get('Product Name', ''))).strip()[:500]
+                    product.category = str(row.get('Category', '')).strip()[:100]
+                    product.hsn_code = str(row.get('HSN Code', row.get('HSN CODE', ''))).strip()[:20]
                     
                     db.session.add(product)
                     result['stats']['processed'] += 1
@@ -234,30 +234,29 @@ class DataProcessor:
                 # Create or get order
                 order = Order.query.filter_by(order_id=order_id, marketplace='AMAZON').first()
                 if not order:
-                    order = Order(
-                        order_id=order_id,
-                        marketplace_order_id=order_id,
-                        order_date=order_date,
-                        customer_state=str(row.get('State', '')).strip()[:50],
-                        customer_name=str(row.get('Buyer name', '')).strip()[:200],
-                        status=str(row.get('Order State', 'UNKNOWN')).strip(),
-                        marketplace='AMAZON'
-                    )
+                    order = Order()
+                    order.order_id = order_id
+                    order.marketplace_order_id = order_id
+                    order.order_date = order_date
+                    order.customer_state = str(row.get('State', '')).strip()[:50]
+                    order.customer_name = str(row.get('Buyer name', '')).strip()[:200]
+                    order.status = str(row.get('Order State', 'UNKNOWN')).strip()
+                    order.marketplace = 'AMAZON'
+                    order.total_amount = 0.0
                     db.session.add(order)
                     db.session.flush()
                 
                 # Create order item
-                quantity = int(row.get('Quantity', 1))
-                price = float(row.get('Selling Price Per Item', 0.0))
+                quantity = int(row.get('Quantity', 1) or 1)
+                price = float(row.get('Selling Price Per Item', 0.0) or 0.0)
                 
-                order_item = OrderItem(
-                    order_id=order.id,
-                    msku=msku,
-                    marketplace_sku=str(row.get('FNSKU', '')).strip(),
-                    quantity=quantity,
-                    price=price,
-                    total_price=quantity * price
-                )
+                order_item = OrderItem()
+                order_item.order_id = order.id
+                order_item.msku = msku
+                order_item.marketplace_sku = str(row.get('FNSKU', '')).strip()
+                order_item.quantity = quantity
+                order_item.price = price
+                order_item.total_price = quantity * price
                 db.session.add(order_item)
                 
                 # Update order total
@@ -299,30 +298,29 @@ class DataProcessor:
                 # Create or get order
                 order = Order.query.filter_by(order_id=order_id, marketplace='FLIPKART').first()
                 if not order:
-                    order = Order(
-                        order_id=order_id,
-                        marketplace_order_id=str(row.get('Shipment ID', '')).strip(),
-                        order_date=order_date,
-                        customer_state=str(row.get('State', '')).strip()[:50],
-                        customer_name=str(row.get('Buyer name', '')).strip()[:200],
-                        status=str(row.get('Order State', 'UNKNOWN')).strip(),
-                        marketplace='FLIPKART'
-                    )
+                    order = Order()
+                    order.order_id = order_id
+                    order.marketplace_order_id = str(row.get('Shipment ID', '')).strip()
+                    order.order_date = order_date
+                    order.customer_state = str(row.get('State', '')).strip()[:50]
+                    order.customer_name = str(row.get('Buyer name', '')).strip()[:200]
+                    order.status = str(row.get('Order State', 'UNKNOWN')).strip()
+                    order.marketplace = 'FLIPKART'
+                    order.total_amount = 0.0
                     db.session.add(order)
                     db.session.flush()
                 
                 # Create order item
-                quantity = int(row.get('Quantity', 1))
-                price = float(row.get('Selling Price Per Item', row.get('Supplier Listed Price (Incl. GST + Commission)', 0.0)))
+                quantity = int(row.get('Quantity', 1) or 1)
+                price = float(row.get('Selling Price Per Item', row.get('Supplier Listed Price (Incl. GST + Commission)', 0.0)) or 0.0)
                 
-                order_item = OrderItem(
-                    order_id=order.id,
-                    msku=msku,
-                    marketplace_sku=str(row.get('SKU', '')).strip(),
-                    quantity=quantity,
-                    price=price,
-                    total_price=quantity * price
-                )
+                order_item = OrderItem()
+                order_item.order_id = order.id
+                order_item.msku = msku
+                order_item.marketplace_sku = str(row.get('SKU', '')).strip()
+                order_item.quantity = quantity
+                order_item.price = price
+                order_item.total_price = quantity * price
                 db.session.add(order_item)
                 
                 # Update order total
@@ -355,8 +353,10 @@ class DataProcessor:
                 for date_col in ['Order Date', 'Date', 'order_date', 'date']:
                     if date_col in row and pd.notna(row[date_col]):
                         try:
-                            order_date = pd.to_datetime(row[date_col]).to_pydatetime()
-                            break
+                            date_val = row[date_col]
+                            if pd.notna(date_val):
+                                order_date = pd.to_datetime(date_val).to_pydatetime()
+                                break
                         except:
                             pass
                 
@@ -364,26 +364,25 @@ class DataProcessor:
                 order_id = str(row.get('Order Id', f"GEN_{datetime.now().strftime('%Y%m%d%H%M%S')}_{stats['processed']}")).strip()
                 
                 # Create order
-                order = Order(
-                    order_id=order_id,
-                    order_date=order_date,
-                    marketplace=marketplace,
-                    status='UNKNOWN'
-                )
+                order = Order()
+                order.order_id = order_id
+                order.order_date = order_date
+                order.marketplace = marketplace
+                order.status = 'UNKNOWN'
+                order.total_amount = 0.0
                 db.session.add(order)
                 db.session.flush()
                 
                 # Create order item
-                quantity = int(row.get('Quantity', 1))
-                price = float(row.get('Price', row.get('Amount', 0.0)))
+                quantity = int(row.get('Quantity', 1) or 1)
+                price = float(row.get('Price', row.get('Amount', 0.0)) or 0.0)
                 
-                order_item = OrderItem(
-                    order_id=order.id,
-                    msku=msku,
-                    quantity=quantity,
-                    price=price,
-                    total_price=quantity * price
-                )
+                order_item = OrderItem()
+                order_item.order_id = order.id
+                order_item.msku = msku
+                order_item.quantity = quantity
+                order_item.price = price
+                order_item.total_price = quantity * price
                 db.session.add(order_item)
                 
                 order.total_amount = quantity * price
@@ -399,15 +398,14 @@ class DataProcessor:
     def _log_processing_result(self, filename: str, result: Dict) -> None:
         """Log processing result to database"""
         try:
-            log_entry = DataProcessingLog(
-                filename=filename,
-                status='SUCCESS' if result['success'] else 'ERROR',
-                records_processed=result['stats'].get('total_rows', 0),
-                records_success=result['stats'].get('processed', 0),
-                records_error=result['stats'].get('errors', 0),
-                error_message='; '.join(result['errors']) if result['errors'] else None,
-                unmapped_skus=json.dumps(self.sku_mapper.get_unmapped_skus()[:50])  # Limit to 50 for storage
-            )
+            log_entry = DataProcessingLog()
+            log_entry.filename = filename
+            log_entry.status = 'SUCCESS' if result['success'] else 'ERROR'
+            log_entry.records_processed = result['stats'].get('total_rows', 0)
+            log_entry.records_success = result['stats'].get('processed', 0)
+            log_entry.records_error = result['stats'].get('errors', 0)
+            log_entry.error_message = '; '.join(result['errors']) if result['errors'] else None
+            log_entry.unmapped_skus = json.dumps(self.sku_mapper.get_unmapped_skus()[:50])  # Limit to 50 for storage
             db.session.add(log_entry)
             db.session.commit()
         except Exception as e:

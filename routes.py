@@ -52,17 +52,42 @@ def index():
             func.sum(Order.total_amount).label('total_amount')
         ).filter(Order.marketplace.isnot(None)).group_by(Order.marketplace).all()
         
+        # Convert marketplace_sales to a serializable format
+        marketplace_sales_data = []
+        for row in marketplace_sales:
+            marketplace_sales_data.append({
+                'marketplace': row.marketplace or 'Unknown',
+                'order_count': row.order_count or 0,
+                'total_amount': float(row.total_amount or 0)
+            })
+        
+        # Convert top_products to a serializable format
+        top_products_data = []
+        for row in top_products:
+            top_products_data.append({
+                'msku': row.msku or 'Unknown',
+                'title': row.title or 'Unknown Product',
+                'total_quantity': int(row.total_quantity or 0),
+                'order_count': int(row.order_count or 0)
+            })
+
         return render_template('index.html',
                              total_products=total_products,
                              total_orders=total_orders,
                              total_mappings=total_mappings,
                              recent_orders=recent_orders,
-                             top_products=top_products,
-                             marketplace_sales=marketplace_sales)
+                             top_products=top_products_data,
+                             marketplace_sales=marketplace_sales_data)
     except Exception as e:
         app.logger.error(f"Error loading dashboard: {e}")
         flash(f"Error loading dashboard: {str(e)}", 'error')
-        return render_template('index.html')
+        return render_template('index.html',
+                             total_products=0,
+                             total_orders=0,
+                             total_mappings=0,
+                             recent_orders=[],
+                             top_products=[],
+                             marketplace_sales=[])
 
 @app.route('/upload')
 def upload():
@@ -84,7 +109,7 @@ def upload_file():
             flash('No file selected', 'error')
             return redirect(request.url)
         
-        if file and allowed_file(file.filename):
+        if file and file.filename and allowed_file(file.filename):
             filename = secure_filename(file.filename)
             
             # Process the file

@@ -83,13 +83,12 @@ class SKUMappingTool:
                     ).first()
                     
                     if not existing:
-                        new_mapping = SKUMapping(
-                            marketplace_sku=mapping_data['sku'],
-                            msku=mapping_data['msku'],
-                            marketplace=mapping_data.get('marketplace', 'UNKNOWN'),
-                            fsn=mapping_data.get('fsn'),
-                            asin=mapping_data.get('asin')
-                        )
+                        new_mapping = SKUMapping()
+                        new_mapping.marketplace_sku = mapping_data['sku']
+                        new_mapping.msku = mapping_data['msku']
+                        new_mapping.marketplace = mapping_data.get('marketplace', 'UNKNOWN')
+                        new_mapping.fsn = mapping_data.get('fsn')
+                        new_mapping.asin = mapping_data.get('asin')
                         db.session.add(new_mapping)
                         stats['new_mappings'] += 1
                     
@@ -257,8 +256,8 @@ class SKUMappingTool:
         
         for idx, row in df.iterrows():
             try:
-                sku = row.get(sku_col)
-                msku = self.map_sku_to_msku(sku, marketplace)
+                sku = str(row.get(sku_col, '')).strip()
+                msku = self.map_sku_to_msku(sku, marketplace) if sku else None
                 
                 if msku:
                     df.at[idx, 'MSKU'] = msku
