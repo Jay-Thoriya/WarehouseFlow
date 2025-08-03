@@ -2,7 +2,7 @@ import pandas as pd
 import logging
 import json
 from typing import Dict, List, Tuple, Optional
-from models import SKUMapping, Product, db
+import models  # Import the models module instead of specific models
 
 class SKUMappingTool:
     """
@@ -14,12 +14,13 @@ class SKUMappingTool:
         self.sku_mapping_cache = {}
         self.unmapped_skus = set()
         self.logger = logging.getLogger(__name__)
-        self._load_mapping_cache()
+        # Don't load mapping cache in constructor to avoid circular import issues
+        # It will be loaded on first use
     
     def _load_mapping_cache(self) -> None:
         """Load SKU mappings from database into memory cache for faster lookups"""
         try:
-            mappings = SKUMapping.query.all()
+            mappings = models.SKUMapping.query.all()
             for mapping in mappings:
                 cache_key = f"{mapping.marketplace_sku}_{mapping.marketplace or 'UNKNOWN'}"
                 self.sku_mapping_cache[cache_key] = mapping.msku
@@ -59,6 +60,10 @@ class SKUMappingTool:
     
     def _process_mapping_dataframe(self, df: pd.DataFrame, source_file: str) -> Dict[str, int]:
         """Process a single mapping dataframe and extract SKU mappings"""
+        # Load mapping cache if it's empty
+        if not self.sku_mapping_cache:
+            self._load_mapping_cache()
+            
         stats = {'total_processed': 0, 'new_mappings': 0, 'errors': 0}
         
         try:
@@ -77,19 +82,19 @@ class SKUMappingTool:
             for mapping_data in mappings:
                 try:
                     # Check if mapping already exists
-                    existing = SKUMapping.query.filter_by(
+                    existing = models.SKUMapping.query.filter_by(
                         marketplace_sku=mapping_data['sku'],
                         marketplace=mapping_data.get('marketplace', 'UNKNOWN')
                     ).first()
                     
                     if not existing:
-                        new_mapping = SKUMapping()
+                        new_mapping = models.SKUMapping()
                         new_mapping.marketplace_sku = mapping_data['sku']
                         new_mapping.msku = mapping_data['msku']
                         new_mapping.marketplace = mapping_data.get('marketplace', 'UNKNOWN')
                         new_mapping.fsn = mapping_data.get('fsn')
                         new_mapping.asin = mapping_data.get('asin')
-                        db.session.add(new_mapping)
+                        models.db.session.add(new_mapping)
                         stats['new_mappings'] += 1
                     
                     stats['total_processed'] += 1
@@ -98,12 +103,12 @@ class SKUMappingTool:
                     self.logger.error(f"Error storing mapping {mapping_data}: {e}")
                     stats['errors'] += 1
             
-            db.session.commit()
+            models.db.session.commit()
             self.logger.info(f"Processed {source_file}: {stats}")
             
         except Exception as e:
             self.logger.error(f"Error processing dataframe from {source_file}: {e}")
-            db.session.rollback()
+            models.db.session.rollback()
             stats['errors'] += 1
         
         return stats
@@ -202,6 +207,10 @@ class SKUMappingTool:
         """
         if not sku:
             return None
+            
+        # Load mapping cache if it's empty
+        if not self.sku_mapping_cache:
+            self._load_mapping_cache()
         
         # Clean the SKU
         sku = str(sku).strip()
@@ -231,6 +240,10 @@ class SKUMappingTool:
         Returns:
             Tuple of (cleaned_dataframe, processing_stats)
         """
+        # Load mapping cache if it's empty
+        if not self.sku_mapping_cache:
+            self._load_mapping_cache()
+            
         stats = {
             'total_rows': len(df),
             'mapped_skus': 0,
@@ -273,6 +286,10 @@ class SKUMappingTool:
     
     def get_unmapped_skus(self) -> List[str]:
         """Get list of unmapped SKUs encountered during processing"""
+        # Load mapping cache if it's empty
+        if not self.sku_mapping_cache:
+            self._load_mapping_cache()
+            
         return list(self.unmapped_skus)
     
     def clear_unmapped_skus(self) -> None:

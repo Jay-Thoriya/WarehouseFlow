@@ -144,13 +144,22 @@ def dashboard():
         start_date = datetime.now() - timedelta(days=days)
         
         # Sales over time
-        daily_sales = db.session.query(
+        daily_sales_query = db.session.query(
             func.date(Order.order_date).label('date'),
             func.count(Order.id).label('orders'),
             func.sum(Order.total_amount).label('revenue')
         ).filter(Order.order_date >= start_date).group_by(
             func.date(Order.order_date)
         ).order_by('date').all()
+        
+        # Format daily sales data for Chart.js
+        daily_sales = []
+        for row in daily_sales_query:
+            daily_sales.append([
+                str(row.date),
+                row.orders,
+                float(row.revenue) if row.revenue else 0
+            ])
         
         # Top products
         top_products = db.session.query(
@@ -165,7 +174,7 @@ def dashboard():
         ).limit(20).all()
         
         # Sales by marketplace
-        marketplace_data = db.session.query(
+        marketplace_query = db.session.query(
             Order.marketplace,
             func.count(Order.id).label('orders'),
             func.sum(Order.total_amount).label('revenue')
@@ -174,8 +183,17 @@ def dashboard():
             Order.marketplace.isnot(None)
         ).group_by(Order.marketplace).all()
         
+        # Format marketplace data for Chart.js
+        marketplace_data = []
+        for row in marketplace_query:
+            marketplace_data.append([
+                row.marketplace or 'Unknown',
+                row.orders,
+                float(row.revenue) if row.revenue else 0
+            ])
+        
         # Sales by state
-        state_data = db.session.query(
+        state_query = db.session.query(
             Order.customer_state,
             func.count(Order.id).label('orders'),
             func.sum(Order.total_amount).label('revenue')
@@ -185,6 +203,15 @@ def dashboard():
         ).group_by(Order.customer_state).order_by(
             desc(func.count(Order.id))
         ).limit(15).all()
+        
+        # Format state data for Chart.js
+        state_data = []
+        for row in state_query:
+            state_data.append([
+                row.customer_state or 'Unknown',
+                row.orders,
+                float(row.revenue) if row.revenue else 0
+            ])
         
         return render_template('dashboard.html',
                              daily_sales=daily_sales,
@@ -276,60 +303,11 @@ def orders():
         flash(f"Error loading orders: {str(e)}", 'error')
         return render_template('orders.html')
 
-@app.route('/api/dashboard/sales-chart')
-def api_sales_chart():
-    """API endpoint for sales chart data"""
-    try:
-        days = int(request.args.get('days', 30))
-        start_date = datetime.now() - timedelta(days=days)
-        
-        daily_sales = db.session.query(
-            func.date(Order.order_date).label('date'),
-            func.count(Order.id).label('orders'),
-            func.sum(Order.total_amount).label('revenue')
-        ).filter(Order.order_date >= start_date).group_by(
-            func.date(Order.order_date)
-        ).order_by('date').all()
-        
-        chart_data = {
-            'labels': [str(row.date) for row in daily_sales],
-            'orders': [row.orders for row in daily_sales],
-            'revenue': [float(row.revenue) if row.revenue else 0 for row in daily_sales]
-        }
-        
-        return jsonify(chart_data)
-        
-    except Exception as e:
-        app.logger.error(f"Error getting sales chart data: {e}")
-        return jsonify({'error': str(e)}), 500
+# API endpoint for sales chart data removed - data now passed directly to template
 
-@app.route('/api/dashboard/marketplace-chart')
-def api_marketplace_chart():
-    """API endpoint for marketplace chart data"""
-    try:
-        days = int(request.args.get('days', 30))
-        start_date = datetime.now() - timedelta(days=days)
-        
-        marketplace_data = db.session.query(
-            Order.marketplace,
-            func.count(Order.id).label('orders'),
-            func.sum(Order.total_amount).label('revenue')
-        ).filter(
-            Order.order_date >= start_date,
-            Order.marketplace.isnot(None)
-        ).group_by(Order.marketplace).all()
-        
-        chart_data = {
-            'labels': [row.marketplace for row in marketplace_data],
-            'orders': [row.orders for row in marketplace_data],
-            'revenue': [float(row.revenue) if row.revenue else 0 for row in marketplace_data]
-        }
-        
-        return jsonify(chart_data)
-        
-    except Exception as e:
-        app.logger.error(f"Error getting marketplace chart data: {e}")
-        return jsonify({'error': str(e)}), 500
+# API endpoint for marketplace chart data removed - data now passed directly to template
+
+# API endpoint for state chart data removed - data now passed directly to template
 
 @app.route('/export/products')
 def export_products():

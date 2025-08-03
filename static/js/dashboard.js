@@ -70,32 +70,126 @@ function initializeCharts() {
 }
 
 /**
- * Initialize sales trend chart with API data
+ * Get the selected time range from the dashboard buttons
+ */
+function getSelectedDays() {
+    const activeButton = document.querySelector('.btn-days.active');
+    if (activeButton) {
+        return activeButton.getAttribute('data-days') || 30;
+    }
+    return 30; // Default to 30 days
+}
+
+/**
+ * Show loading spinner for a specific chart
+ * @param {string} chartId - The ID of the chart canvas element
+ */
+function showLoadingSpinner(chartId) {
+    // If no specific chart ID is provided, try to use the global spinner
+    if (!chartId) {
+        const spinner = document.getElementById('chartLoadingSpinner');
+        if (spinner) {
+            spinner.classList.remove('d-none');
+            return;
+        }
+    }
+    
+    // Find the chart's container and show its spinner
+    const canvas = document.getElementById(chartId);
+    if (canvas) {
+        const container = canvas.closest('.card-body');
+        if (container) {
+            const spinner = container.querySelector('.chart-loading-spinner');
+            if (spinner) {
+                spinner.classList.remove('d-none');
+            }
+        }
+    }
+}
+
+/**
+ * Hide loading spinner for a specific chart
+ * @param {string} chartId - The ID of the chart canvas element
+ */
+function hideLoadingSpinner(chartId) {
+    // If no specific chart ID is provided, try to use the global spinner
+    if (!chartId) {
+        const spinner = document.getElementById('chartLoadingSpinner');
+        if (spinner) {
+            spinner.classList.add('d-none');
+            return;
+        }
+    }
+    
+    // Find the chart's container and hide its spinner
+    const canvas = document.getElementById(chartId);
+    if (canvas) {
+        const container = canvas.closest('.card-body');
+        if (container) {
+            const spinner = container.querySelector('.chart-loading-spinner');
+            if (spinner) {
+                spinner.classList.add('d-none');
+            }
+        }
+    }
+}
+
+/**
+ * Show error message when data fetching fails
+ */
+function showErrorMessage(message) {
+    const errorContainer = document.getElementById('chartErrorContainer');
+    if (errorContainer) {
+        errorContainer.textContent = message;
+        errorContainer.classList.remove('d-none');
+        setTimeout(() => {
+            errorContainer.classList.add('d-none');
+        }, 5000);
+    }
+}
+
+/**
+ * Format currency values for display
+ */
+function formatCurrency(value) {
+    return new Intl.NumberFormat('en-IN', {
+        style: 'currency',
+        currency: 'INR',
+        minimumFractionDigits: 2
+    }).format(value);
+}
+
+/**
+ * Initialize sales trend chart with data from window.dashboardData
  */
 function initializeSalesTrendChart() {
-    const ctx = document.getElementById('salesTrendChart').getContext('2d');
-    const days = getSelectedTimeRange();
+    const chartId = 'salesTrendChart';
+    const ctx = document.getElementById(chartId);
+    if (!ctx) return;
     
-    fetch(`/api/dashboard/sales-chart?days=${days}`)
-        .then(response => response.json())
-        .then(data => {
-            if (data.error) {
-                console.error('Error loading sales chart data:', data.error);
-                showChartError('salesTrendChart', 'Error loading sales data');
-                return;
-            }
+    showLoadingSpinner(chartId);
+    
+    try {
+        // Check if we have data from the template
+        if (window.dashboardData && window.dashboardData.dailySales && window.dashboardData.dailySales.length > 0) {
+            const dailySales = window.dashboardData.dailySales;
             
             if (salesTrendChart) {
                 salesTrendChart.destroy();
             }
             
+            // Format data for Chart.js
+            const labels = dailySales.map(item => item[0]);
+            const orders = dailySales.map(item => item[1]);
+            const revenue = dailySales.map(item => item[2] || 0);
+            
             salesTrendChart = new Chart(ctx, {
                 type: 'line',
                 data: {
-                    labels: data.labels || [],
+                    labels: labels,
                     datasets: [{
                         label: 'Orders',
-                        data: data.orders || [],
+                        data: orders,
                         borderColor: chartBorderColors.primary,
                         backgroundColor: chartColors.primary,
                         tension: 0.4,
@@ -103,7 +197,7 @@ function initializeSalesTrendChart() {
                         yAxisID: 'y'
                     }, {
                         label: 'Revenue (₹)',
-                        data: data.revenue || [],
+                        data: revenue,
                         borderColor: chartBorderColors.success,
                         backgroundColor: chartColors.success,
                         tension: 0.4,
@@ -166,32 +260,40 @@ function initializeSalesTrendChart() {
                     }
                 }
             });
-        })
-        .catch(error => {
-            console.error('Error fetching sales chart data:', error);
-            showChartError('salesTrendChart', 'Failed to load sales data');
-        });
+            hideLoadingSpinner(chartId);
+        } else {
+            hideLoadingSpinner(chartId);
+            showErrorMessage('No sales data available');
+        }
+    } catch (error) {
+        console.error('Error initializing sales trend chart:', error);
+        hideLoadingSpinner(chartId);
+        showErrorMessage('Failed to load sales data');
+    }
 }
 
 /**
- * Initialize marketplace distribution chart
+ * Initialize marketplace distribution chart with data from window.dashboardData
  */
 function initializeMarketplaceChart() {
-    const ctx = document.getElementById('marketplaceChart').getContext('2d');
-    const days = getSelectedTimeRange();
+    const chartId = 'marketplaceChart';
+    const ctx = document.getElementById(chartId);
+    if (!ctx) return;
     
-    fetch(`/api/dashboard/marketplace-chart?days=${days}`)
-        .then(response => response.json())
-        .then(data => {
-            if (data.error) {
-                console.error('Error loading marketplace chart data:', data.error);
-                showChartError('marketplaceChart', 'Error loading marketplace data');
-                return;
-            }
+    showLoadingSpinner(chartId);
+    
+    try {
+        // Check if we have data from the template
+        if (window.dashboardData && window.dashboardData.marketplaceData && window.dashboardData.marketplaceData.length > 0) {
+            const marketplaceData = window.dashboardData.marketplaceData;
             
             if (marketplaceChart) {
                 marketplaceChart.destroy();
             }
+            
+            // Format data for Chart.js
+            const labels = marketplaceData.map(item => item[0]);
+            const orders = marketplaceData.map(item => item[1]);
             
             const colors = [
                 chartColors.primary,
@@ -205,11 +307,11 @@ function initializeMarketplaceChart() {
             marketplaceChart = new Chart(ctx, {
                 type: 'doughnut',
                 data: {
-                    labels: data.labels || [],
+                    labels: labels,
                     datasets: [{
-                        data: data.orders || [],
-                        backgroundColor: colors.slice(0, data.labels?.length || 0),
-                        borderColor: colors.slice(0, data.labels?.length || 0).map(color => color.replace('0.8', '1')),
+                        data: orders,
+                        backgroundColor: colors.slice(0, labels.length),
+                        borderColor: colors.slice(0, labels.length).map(color => color.replace('0.8', '1')),
                         borderWidth: 2
                     }]
                 },
@@ -238,54 +340,94 @@ function initializeMarketplaceChart() {
                     }
                 }
             });
-        })
-        .catch(error => {
-            console.error('Error fetching marketplace chart data:', error);
-            showChartError('marketplaceChart', 'Failed to load marketplace data');
-        });
+            hideLoadingSpinner(chartId);
+        } else {
+            hideLoadingSpinner(chartId);
+            showErrorMessage('No marketplace data available');
+        }
+    } catch (error) {
+        console.error('Error initializing marketplace chart:', error);
+        hideLoadingSpinner(chartId);
+        showErrorMessage('Failed to load marketplace data');
+    }
 }
 
 /**
- * Initialize state distribution chart
+ * Initialize state distribution chart with data from window.dashboardData
  */
 function initializeStateChart() {
-    // This would be implemented similar to marketplace chart
-    // For now, leaving as placeholder since the data structure is similar
-    const ctx = document.getElementById('stateChart').getContext('2d');
+    const chartId = 'stateChart';
+    const ctx = document.getElementById(chartId);
+    if (!ctx) return;
     
-    // Placeholder implementation - would fetch from API in real scenario
-    stateChart = new Chart(ctx, {
-        type: 'bar',
-        data: {
-            labels: ['Loading...'],
-            datasets: [{
-                label: 'Orders',
-                data: [0],
-                backgroundColor: chartColors.info,
-                borderColor: chartBorderColors.info,
-                borderWidth: 1
-            }]
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            indexAxis: 'y',
-            plugins: {
-                legend: {
-                    display: false
-                }
-            },
-            scales: {
-                x: {
-                    beginAtZero: true,
-                    title: {
-                        display: true,
-                        text: 'Number of Orders'
+    showLoadingSpinner(chartId);
+    
+    try {
+        // Check if we have data from the template
+        if (window.dashboardData && window.dashboardData.stateData && window.dashboardData.stateData.length > 0) {
+            const stateData = window.dashboardData.stateData;
+            
+            if (stateChart) {
+                stateChart.destroy();
+            }
+            
+            // Format data for Chart.js
+            const labels = stateData.map(item => item[0]);
+            const orders = stateData.map(item => item[1]);
+            const revenue = stateData.map(item => item[2] || 0);
+            
+            stateChart = new Chart(ctx.getContext('2d'), {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Orders',
+                        data: orders,
+                        backgroundColor: chartColors.info,
+                        borderColor: chartBorderColors.info,
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    indexAxis: 'y',
+                    plugins: {
+                        legend: {
+                            display: false
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    const index = context.dataIndex;
+                                    const orderCount = orders[index];
+                                    const revenueValue = formatCurrency(revenue[index]);
+                                    return [`Orders: ${orderCount}`, `Revenue: ${revenueValue}`];
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            beginAtZero: true,
+                            title: {
+                                display: true,
+                                text: 'Number of Orders'
+                            }
+                        }
                     }
                 }
-            }
+            });
+            hideLoadingSpinner(chartId);
+        } else {
+            hideLoadingSpinner(chartId);
+            showErrorMessage('No state data available');
         }
-    });
+    } catch (error) {
+        console.error('Error initializing state chart:', error);
+        hideLoadingSpinner(chartId);
+        showErrorMessage('Failed to load state chart data');
+    }
 }
 
 /**
@@ -359,32 +501,26 @@ function refreshCharts() {
 }
 
 /**
- * Get selected time range from UI controls
+ * Refresh all charts with current data
+ * Note: This function now relies on window.dashboardData being updated
+ * when the page is refreshed or when time range changes
  */
-function getSelectedTimeRange() {
-    const selectedRange = document.querySelector('input[name="timeRange"]:checked');
-    return selectedRange ? selectedRange.value : '30';
-}
-
-/**
- * Show error message in chart container
- */
-function showChartError(canvasId, message) {
-    const canvas = document.getElementById(canvasId);
-    if (canvas) {
-        const container = canvas.parentElement;
-        container.innerHTML = `
-            <div class="d-flex align-items-center justify-content-center h-100 text-muted">
-                <div class="text-center">
-                    <i class="fas fa-exclamation-triangle fa-2x mb-2"></i>
-                    <p class="mb-0">${message}</p>
-                    <button class="btn btn-sm btn-outline-primary mt-2" onclick="refreshCharts()">
-                        <i class="fas fa-refresh me-1"></i>Retry
-                    </button>
-                </div>
-            </div>
-        `;
+function refreshCharts() {
+    // Since we're now using data from the template, we need to reload the page
+    // to get fresh data when the time range changes
+    if (window.dashboardData && window.dashboardData.selectedDays) {
+        const currentSelectedDays = getSelectedDays();
+        if (currentSelectedDays !== window.dashboardData.selectedDays) {
+            // Reload the page with the new days parameter
+            window.location.href = `/dashboard?days=${currentSelectedDays}`;
+            return;
+        }
     }
+    
+    // Otherwise just reinitialize the charts with existing data
+    initializeSalesTrendChart();
+    initializeMarketplaceChart();
+    initializeStateChart();
 }
 
 /**

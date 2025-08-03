@@ -33,7 +33,12 @@
                     <i class="fas fa-chart-line me-2"></i>Sales Trend (Last {{ days }} Days)
                 </h5>
             </div>
-            <div class="card-body">
+            <div class="card-body position-relative">
+                <div class="chart-loading-spinner position-absolute top-50 start-50 translate-middle d-none">
+                    <div class="spinner-border text-primary" role="status">
+                        <span class="visually-hidden">Loading...</span>
+                    </div>
+                </div>
                 <canvas id="salesTrendChart" height="80"></canvas>
             </div>
         </div>
@@ -49,7 +54,12 @@
                     <i class="fas fa-store me-2"></i>Sales by Marketplace
                 </h5>
             </div>
-            <div class="card-body">
+            <div class="card-body position-relative">
+                <div class="chart-loading-spinner position-absolute top-50 start-50 translate-middle d-none">
+                    <div class="spinner-border text-primary" role="status">
+                        <span class="visually-hidden">Loading...</span>
+                    </div>
+                </div>
                 <canvas id="marketplaceChart" height="120"></canvas>
             </div>
         </div>
@@ -62,7 +72,12 @@
                     <i class="fas fa-map-marker-alt me-2"></i>Top States (by Orders)
                 </h5>
             </div>
-            <div class="card-body">
+            <div class="card-body position-relative">
+                <div class="chart-loading-spinner position-absolute top-50 start-50 translate-middle d-none">
+                    <div class="spinner-border text-primary" role="status">
+                        <span class="visually-hidden">Loading...</span>
+                    </div>
+                </div>
                 <canvas id="stateChart" height="120"></canvas>
             </div>
         </div>
@@ -131,6 +146,14 @@
 
 {% block scripts %}
 <script>
+// Make chart data available to external JS
+window.dashboardData = {
+    dailySales: {{ daily_sales | tojson | safe }},
+    marketplaceData: {{ marketplace_data | tojson | safe }},
+    stateData: {{ state_data | tojson | safe }},
+    selectedDays: {{ days }}
+};
+
 document.addEventListener('DOMContentLoaded', function() {
     // Time range selector
     const timeRangeInputs = document.querySelectorAll('input[name="timeRange"]');
@@ -149,131 +172,6 @@ document.addEventListener('DOMContentLoaded', function() {
             columnDefs: [
                 { orderable: false, targets: 0 }
             ]
-        });
-    }
-    
-    // Sales Trend Chart
-    const dailySales = {{ daily_sales | tojson | safe }};
-    if (dailySales && dailySales.length > 0) {
-        const ctx1 = document.getElementById('salesTrendChart').getContext('2d');
-        new Chart(ctx1, {
-            type: 'line',
-            data: {
-                labels: dailySales.map(item => item[0]),
-                datasets: [{
-                    label: 'Orders',
-                    data: dailySales.map(item => item[1]),
-                    borderColor: 'rgba(54, 162, 235, 1)',
-                    backgroundColor: 'rgba(54, 162, 235, 0.1)',
-                    tension: 0.4,
-                    yAxisID: 'y'
-                }, {
-                    label: 'Revenue (₹)',
-                    data: dailySales.map(item => item[2] || 0),
-                    borderColor: 'rgba(255, 99, 132, 1)',
-                    backgroundColor: 'rgba(255, 99, 132, 0.1)',
-                    tension: 0.4,
-                    yAxisID: 'y1'
-                }]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                scales: {
-                    y: {
-                        type: 'linear',
-                        display: true,
-                        position: 'left',
-                        title: {
-                            display: true,
-                            text: 'Orders'
-                        }
-                    },
-                    y1: {
-                        type: 'linear',
-                        display: true,
-                        position: 'right',
-                        title: {
-                            display: true,
-                            text: 'Revenue (₹)'
-                        },
-                        grid: {
-                            drawOnChartArea: false,
-                        },
-                    }
-                },
-                plugins: {
-                    legend: {
-                        position: 'top',
-                    }
-                }
-            }
-        });
-    }
-    
-    // Marketplace Chart
-    const marketplaceData = {{ marketplace_data | tojson | safe }};
-    if (marketplaceData && marketplaceData.length > 0) {
-        const ctx2 = document.getElementById('marketplaceChart').getContext('2d');
-        new Chart(ctx2, {
-            type: 'doughnut',
-            data: {
-                labels: marketplaceData.map(item => item[0] || 'Unknown'),
-                datasets: [{
-                    data: marketplaceData.map(item => item[1] || 0),
-                    backgroundColor: [
-                        'rgba(54, 162, 235, 0.8)',
-                        'rgba(255, 99, 132, 0.8)',
-                        'rgba(255, 205, 86, 0.8)',
-                        'rgba(75, 192, 192, 0.8)',
-                        'rgba(153, 102, 255, 0.8)',
-                        'rgba(255, 159, 64, 0.8)'
-                    ]
-                }]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                plugins: {
-                    legend: {
-                        position: 'bottom',
-                    }
-                }
-            }
-        });
-    }
-    
-    // State Chart
-    const stateData = {{ state_data | tojson | safe }};
-    if (stateData && stateData.length > 0) {
-        const ctx3 = document.getElementById('stateChart').getContext('2d');
-        new Chart(ctx3, {
-            type: 'bar',
-            data: {
-                labels: stateData.map(item => item[0] || 'Unknown'),
-                datasets: [{
-                    label: 'Orders',
-                    data: stateData.map(item => item[1] || 0),
-                    backgroundColor: 'rgba(75, 192, 192, 0.6)',
-                    borderColor: 'rgba(75, 192, 192, 1)',
-                    borderWidth: 1
-                }]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                indexAxis: 'y',
-                plugins: {
-                    legend: {
-                        display: false
-                    }
-                },
-                scales: {
-                    x: {
-                        beginAtZero: true
-                    }
-                }
-            }
         });
     }
 });
