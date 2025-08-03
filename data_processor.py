@@ -135,6 +135,10 @@ class DataProcessor:
             if has_combo or has_sku_numbers:
                 return self._process_combo_products_file(df, filename)
             
+            # Check if this has non-standard Excel format (integer/float column names)
+            if self._is_nonstandard_excel_format(df):
+                return self._process_nonstandard_excel_products(df, filename)
+            
             # Check if this file has proper MSKU column
             msku_columns = ['MSKU', 'SKU', 'MASTER_SKU', 'PRODUCT_SKU']
             title_columns = ['TITLE', 'PRODUCT NAME', 'NAME', 'PRODUCT_TITLE', 'DESCRIPTION']
@@ -285,6 +289,104 @@ class DataProcessor:
             self.logger.error(f"Error processing combo products file: {e}")
             db.session.rollback()
             result['message'] = f"Error processing combo products: {str(e)}"
+            result['errors'].append(str(e))
+        
+        return result
+    
+    def _is_nonstandard_excel_format(self, df: pd.DataFrame) -> bool:
+        """Check if this is a non-standard Excel file with integer/float column names"""
+        # Check if most columns are numeric or have patterns like '0.1', '0.2'
+        numeric_cols = 0
+        decimal_pattern_cols = 0
+        
+        for col in df.columns:
+            col_str = str(col)
+            try:
+                # Check if column is numeric
+                float(col_str)
+                numeric_cols += 1
+            except ValueError:
+                # Check if it matches decimal pattern like '0.1', '0.2'
+                if '.' in col_str and col_str.replace('.', '').isdigit():
+                    decimal_pattern_cols += 1
+        
+        total_cols = len(df.columns)
+        # If more than 70% of columns are numeric or decimal patterns, it's non-standard
+        return (numeric_cols + decimal_pattern_cols) / total_cols > 0.7
+    
+    def _process_nonstandard_excel_products(self, df: pd.DataFrame, filename: str) -> Dict:
+        """Process non-standard Excel files with numeric column names"""
+        result = {
+            'success': False,
+            'message': '',
+            'stats': {'total_rows': len(df), 'processed': 0, 'skipped': 0, 'errors': 0},
+            'errors': [],
+            'warnings': []
+        }
+        
+        try:
+            # Based on the screenshot, assume the structure:
+            # Column 0/A: Product Name
+            # Column 1/B: MSKU
+            # Column 2/C: Opening Stock (optional)
+            # Column 3/D: Buffer Stock (optional)
+            
+            columns_list = list(df.columns)
+            if len(columns_list) < 2:
+                result['message'] = "File must have at least 2 columns (Product Name, MSKU)"
+                result['errors'].append("Insufficient columns")
+                return result
+            
+            product_name_col = columns_list[0]
+            msku_col = columns_list[1]
+            
+            self.logger.info(f"Processing non-standard Excel using columns: Name={product_name_col}, MSKU={msku_col}")
+            
+            for _, row in df.iterrows():
+                try:
+                    # Get product name and MSKU from first two columns
+                    product_name = str(row.get(product_name_col, '')).strip()
+                    msku = str(row.get(msku_col, '')).strip()
+                    
+                    # Skip empty rows or headers
+                    if not msku or msku.lower() in ['nan', 'none', '', 'msku', 'sku']:
+                        result['stats']['skipped'] += 1
+                        continue
+                    
+                    # Skip if product name looks like a header
+                    if product_name.lower() in ['product name', 'name', 'product', '']:
+                        result['stats']['skipped'] += 1
+                        continue
+                    
+                    # Check if product already exists
+                    existing_product = Product.query.filter_by(msku=msku).first()
+                    if existing_product:
+                        result['stats']['skipped'] += 1
+                        continue
+                    
+                    # Create new product
+                    product = Product()
+                    product.msku = msku
+                    product.title = product_name[:500] if product_name else f"Product {msku}"
+                    product.category = "IMPORTED"
+                    product.hsn_code = ""
+                    
+                    db.session.add(product)
+                    result['stats']['processed'] += 1
+                    
+                except Exception as e:
+                    self.logger.error(f"Error processing non-standard product row: {e}")
+                    result['stats']['errors'] += 1
+                    result['errors'].append(f"Row error: {str(e)}")
+            
+            db.session.commit()
+            result['success'] = True
+            result['message'] = f"Successfully processed {result['stats']['processed']} products from non-standard Excel format"
+            
+        except Exception as e:
+            self.logger.error(f"Error processing non-standard Excel products: {e}")
+            db.session.rollback()
+            result['message'] = f"Error processing non-standard Excel: {str(e)}"
             result['errors'].append(str(e))
         
         return result
