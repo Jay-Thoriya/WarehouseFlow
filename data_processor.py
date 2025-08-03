@@ -125,14 +125,41 @@ class DataProcessor:
         }
         
         try:
+            # Detect the file format based on columns
+            columns = [col.upper() for col in df.columns]
+            
+            # Check if this is a combo SKUs file
+            if 'COMBO' in columns or any(col.startswith('SKU') and col[3:].isdigit() for col in columns):
+                return self._process_combo_products_file(df, filename)
+            
+            # Check if this file has proper MSKU column
+            msku_columns = ['MSKU', 'SKU', 'MASTER_SKU', 'PRODUCT_SKU']
+            title_columns = ['TITLE', 'PRODUCT NAME', 'NAME', 'PRODUCT_TITLE', 'DESCRIPTION']
+            
+            # Find the appropriate columns
+            msku_col = None
+            title_col = None
+            
+            for col in df.columns:
+                col_upper = col.upper()
+                if col_upper in msku_columns and msku_col is None:
+                    msku_col = col
+                if col_upper in title_columns and title_col is None:
+                    title_col = col
+            
+            if not msku_col:
+                result['message'] = f"Could not find MSKU/SKU column in file. Available columns: {list(df.columns)}"
+                result['errors'].append(f"Missing MSKU column. Found: {list(df.columns)}")
+                return result
+            
+            self.logger.info(f"Processing products using MSKU column: {msku_col}, Title column: {title_col}")
+            
             for _, row in df.iterrows():
                 try:
                     # Extract product data
-                    msku = str(row.get('MSKU', '')).strip()
-                    if not msku:
-                        msku = str(row.get('SKU', '')).strip()  # Fallback to SKU
+                    msku = str(row.get(msku_col, '')).strip()
                     
-                    if not msku:
+                    if not msku or msku.lower() in ['nan', 'none', '']:
                         result['stats']['skipped'] += 1
                         continue
                     
@@ -145,9 +172,9 @@ class DataProcessor:
                     # Create new product
                     product = Product()
                     product.msku = msku
-                    product.title = str(row.get('Title', row.get('Product Name', ''))).strip()[:500]
-                    product.category = str(row.get('Category', '')).strip()[:100]
-                    product.hsn_code = str(row.get('HSN Code', row.get('HSN CODE', ''))).strip()[:20]
+                    product.title = str(row.get(title_col, '') if title_col else '').strip()[:500] or f"Product {msku}"
+                    product.category = str(row.get('Category', row.get('CATEGORY', ''))).strip()[:100]
+                    product.hsn_code = str(row.get('HSN Code', row.get('HSN_CODE', row.get('HSN CODE', '')))).strip()[:20]
                     
                     db.session.add(product)
                     result['stats']['processed'] += 1
@@ -165,6 +192,96 @@ class DataProcessor:
             self.logger.error(f"Error processing products file: {e}")
             db.session.rollback()
             result['message'] = f"Error processing products: {str(e)}"
+            result['errors'].append(str(e))
+        
+        return result
+    
+    def _process_combo_products_file(self, df: pd.DataFrame, filename: str) -> Dict:
+        """Process combo products file with SKU1, SKU2, etc. format"""
+        result = {
+            'success': False,
+            'message': '',
+            'stats': {'total_rows': len(df), 'processed': 0, 'skipped': 0, 'errors': 0},
+            'errors': [],
+            'warnings': []
+        }
+        
+        try:
+            combo_col = None
+            
+            # Find combo column
+            for col in df.columns:
+                if 'combo' in col.lower():
+                    combo_col = col
+                    break
+            
+            if not combo_col:
+                result['message'] = "Could not find Combo column in combo products file"
+                result['errors'].append("Missing Combo column")
+                return result
+            
+            self.logger.info(f"Processing combo products using column: {combo_col}")
+            
+            for _, row in df.iterrows():
+                try:
+                    # Get combo name as MSKU
+                    combo_name = str(row.get(combo_col, '')).strip()
+                    
+                    if not combo_name or combo_name.lower() in ['nan', 'none', '']:
+                        result['stats']['skipped'] += 1
+                        continue
+                    
+                    # Check if product already exists
+                    existing_product = Product.query.filter_by(msku=combo_name).first()
+                    if existing_product:
+                        result['stats']['skipped'] += 1
+                        continue
+                    
+                    # Get individual SKUs that make up this combo
+                    component_skus = []
+                    for i in range(1, 15):  # SKU1 to SKU14
+                        sku_col = f'SKU{i}'
+                        if sku_col in df.columns:
+                            sku_value = str(row.get(sku_col, '')).strip()
+                            if sku_value and sku_value.lower() not in ['nan', 'none', '']:
+                                component_skus.append(sku_value)
+                    
+                    # Create combo product
+                    product = Product()
+                    product.msku = combo_name
+                    product.title = f"Combo Product: {combo_name}"
+                    product.category = "COMBO"
+                    product.hsn_code = ""
+                    
+                    db.session.add(product)
+                    result['stats']['processed'] += 1
+                    
+                    # Also create individual component products if they don't exist
+                    for sku in component_skus:
+                        existing_component = Product.query.filter_by(msku=sku).first()
+                        if not existing_component:
+                            component_product = Product()
+                            component_product.msku = sku
+                            component_product.title = f"Component: {sku}"
+                            component_product.category = "COMPONENT"
+                            component_product.hsn_code = ""
+                            
+                            db.session.add(component_product)
+                            result['stats']['processed'] += 1
+                    
+                except Exception as e:
+                    self.logger.error(f"Error processing combo product row: {e}")
+                    result['stats']['errors'] += 1
+                    result['errors'].append(f"Row error: {str(e)}")
+            
+            db.session.commit()
+            result['success'] = True
+            result['message'] = f"Successfully processed {result['stats']['processed']} products (combos and components)"
+            
+        except Exception as e:
+            self.logger.error(f"Error processing combo products file: {e}")
+            db.session.rollback()
+            result['message'] = f"Error processing combo products: {str(e)}"
             result['errors'].append(str(e))
         
         return result
