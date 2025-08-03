@@ -1,0 +1,255 @@
+{% extends "base.html" %}
+
+{% block title %}Products - WMS{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-12">
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h1>
+                <i class="fas fa-box me-2"></i>Products
+            </h1>
+            
+            <div class="d-flex gap-2">
+                <a href="{{ url_for('export_products') }}" class="btn btn-outline-success">
+                    <i class="fas fa-download me-2"></i>Export CSV
+                </a>
+                <a href="{{ url_for('upload') }}" class="btn btn-primary">
+                    <i class="fas fa-plus me-2"></i>Add Products
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Search and Filters -->
+<div class="row mb-4">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-body">
+                <form method="GET" class="row g-3">
+                    <div class="col-md-8">
+                        <label for="search" class="form-label">Search Products</label>
+                        <input type="text" class="form-control" id="search" name="search" 
+                               value="{{ search }}" placeholder="Search by MSKU or product title...">
+                    </div>
+                    <div class="col-md-4 d-flex align-items-end">
+                        <button type="submit" class="btn btn-primary me-2">
+                            <i class="fas fa-search me-1"></i>Search
+                        </button>
+                        <a href="{{ url_for('products') }}" class="btn btn-outline-secondary">
+                            <i class="fas fa-times me-1"></i>Clear
+                        </a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Products Table -->
+<div class="row">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5 class="card-title mb-0">
+                    Products List
+                    {% if products.total %}
+                        <span class="badge bg-secondary">{{ products.total }} total</span>
+                    {% endif %}
+                </h5>
+            </div>
+            <div class="card-body">
+                {% if products.items %}
+                    <div class="table-responsive">
+                        <table class="table table-hover">
+                            <thead>
+                                <tr>
+                                    <th>MSKU</th>
+                                    <th>Product Title</th>
+                                    <th>Category</th>
+                                    <th>HSN Code</th>
+                                    <th>Created</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for product in products.items %}
+                                <tr>
+                                    <td><code>{{ product.msku }}</code></td>
+                                    <td>
+                                        <div class="text-truncate" style="max-width: 300px;" title="{{ product.title or 'N/A' }}">
+                                            {{ product.title or 'N/A' }}
+                                        </div>
+                                    </td>
+                                    <td>
+                                        {% if product.category %}
+                                            <span class="badge bg-info">{{ product.category }}</span>
+                                        {% else %}
+                                            <span class="text-muted">N/A</span>
+                                        {% endif %}
+                                    </td>
+                                    <td>{{ product.hsn_code or 'N/A' }}</td>
+                                    <td>
+                                        <small class="text-muted">{{ product.created_at.strftime('%Y-%m-%d') }}</small>
+                                    </td>
+                                    <td>
+                                        <div class="btn-group btn-group-sm" role="group">
+                                            <button type="button" class="btn btn-outline-primary" 
+                                                    data-bs-toggle="modal" 
+                                                    data-bs-target="#productModal"
+                                                    data-msku="{{ product.msku }}"
+                                                    data-title="{{ product.title or '' }}"
+                                                    data-category="{{ product.category or '' }}"
+                                                    data-hsn="{{ product.hsn_code or '' }}">
+                                                <i class="fas fa-eye"></i>
+                                            </button>
+                                        </div>
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    
+                    <!-- Pagination -->
+                    {% if products.pages > 1 %}
+                    <nav aria-label="Products pagination">
+                        <ul class="pagination justify-content-center">
+                            {% if products.has_prev %}
+                                <li class="page-item">
+                                    <a class="page-link" href="{{ url_for('products', page=products.prev_num, search=search) }}">
+                                        <i class="fas fa-chevron-left"></i>
+                                    </a>
+                                </li>
+                            {% endif %}
+                            
+                            {% for page_num in products.iter_pages(left_edge=1, right_edge=1, left_current=1, right_current=2) %}
+                                {% if page_num %}
+                                    {% if page_num != products.page %}
+                                        <li class="page-item">
+                                            <a class="page-link" href="{{ url_for('products', page=page_num, search=search) }}">{{ page_num }}</a>
+                                        </li>
+                                    {% else %}
+                                        <li class="page-item active">
+                                            <span class="page-link">{{ page_num }}</span>
+                                        </li>
+                                    {% endif %}
+                                {% else %}
+                                    <li class="page-item disabled">
+                                        <span class="page-link">…</span>
+                                    </li>
+                                {% endif %}
+                            {% endfor %}
+                            
+                            {% if products.has_next %}
+                                <li class="page-item">
+                                    <a class="page-link" href="{{ url_for('products', page=products.next_num, search=search) }}">
+                                        <i class="fas fa-chevron-right"></i>
+                                    </a>
+                                </li>
+                            {% endif %}
+                        </ul>
+                    </nav>
+                    {% endif %}
+                    
+                {% else %}
+                    <div class="text-center text-muted py-5">
+                        <i class="fas fa-box-open fa-3x mb-3"></i>
+                        <h5>No Products Found</h5>
+                        {% if search %}
+                            <p>No products match your search criteria.</p>
+                            <a href="{{ url_for('products') }}" class="btn btn-outline-primary">
+                                View All Products
+                            </a>
+                        {% else %}
+                            <p>Upload product data to get started.</p>
+                            <a href="{{ url_for('upload') }}" class="btn btn-primary">
+                                <i class="fas fa-upload me-2"></i>Upload Products
+                            </a>
+                        {% endif %}
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Product Detail Modal -->
+<div class="modal fade" id="productModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">
+                    <i class="fas fa-box me-2"></i>Product Details
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="row">
+                    <div class="col-md-6">
+                        <h6 class="text-primary">Basic Information</h6>
+                        <table class="table table-sm">
+                            <tr>
+                                <td><strong>MSKU:</strong></td>
+                                <td><code id="modalMsku"></code></td>
+                            </tr>
+                            <tr>
+                                <td><strong>Title:</strong></td>
+                                <td id="modalTitle"></td>
+                            </tr>
+                            <tr>
+                                <td><strong>Category:</strong></td>
+                                <td id="modalCategory"></td>
+                            </tr>
+                            <tr>
+                                <td><strong>HSN Code:</strong></td>
+                                <td id="modalHsn"></td>
+                            </tr>
+                        </table>
+                    </div>
+                    <div class="col-md-6">
+                        <h6 class="text-success">Quick Stats</h6>
+                        <div class="text-center text-muted">
+                            <i class="fas fa-chart-bar fa-2x mb-2"></i>
+                            <p>Order statistics will be available<br>after order data is uploaded.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // Product modal
+    const productModal = document.getElementById('productModal');
+    if (productModal) {
+        productModal.addEventListener('show.bs.modal', function(event) {
+            const button = event.relatedTarget;
+            
+            document.getElementById('modalMsku').textContent = button.getAttribute('data-msku');
+            document.getElementById('modalTitle').textContent = button.getAttribute('data-title') || 'N/A';
+            document.getElementById('modalCategory').textContent = button.getAttribute('data-category') || 'N/A';
+            document.getElementById('modalHsn').textContent = button.getAttribute('data-hsn') || 'N/A';
+        });
+    }
+    
+    // Auto-submit search form on Enter
+    const searchInput = document.getElementById('search');
+    if (searchInput) {
+        searchInput.addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                this.form.submit();
+            }
+        });
+    }
+});
+</script>
+{% endblock %}

@@ -1,0 +1,182 @@
+{% extends "base.html" %}
+
+{% block title %}Upload Files - WMS{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-12">
+        <h1 class="mb-4">
+            <i class="fas fa-file-upload me-2"></i>Upload Data Files
+        </h1>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-lg-8">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="card-title mb-0">
+                    <i class="fas fa-upload me-2"></i>File Upload
+                </h5>
+            </div>
+            <div class="card-body">
+                <form method="POST" enctype="multipart/form-data">
+                    <div class="mb-3">
+                        <label for="file_type" class="form-label">File Type</label>
+                        <select class="form-select" id="file_type" name="file_type" required>
+                            <option value="">Select file type...</option>
+                            <option value="orders">Order/Sales Data</option>
+                            <option value="products">Product Master Data</option>
+                            <option value="mappings">SKU Mapping Data</option>
+                        </select>
+                        <div class="form-text">Select the type of data you're uploading</div>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label for="file" class="form-label">Choose File</label>
+                        <input type="file" class="form-control" id="file" name="file" accept=".csv,.xlsx,.xls" required>
+                        <div class="form-text">Supported formats: CSV, Excel (.xlsx, .xls)</div>
+                    </div>
+                    
+                    <div class="d-grid">
+                        <button type="submit" class="btn btn-primary">
+                            <i class="fas fa-upload me-2"></i>Upload and Process
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-lg-4">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="card-title mb-0">
+                    <i class="fas fa-info-circle me-2"></i>Upload Guidelines
+                </h5>
+            </div>
+            <div class="card-body">
+                <h6 class="text-primary">Order/Sales Data</h6>
+                <ul class="small text-muted mb-3">
+                    <li>Should contain SKU/FNSKU columns</li>
+                    <li>Order ID and date required</li>
+                    <li>Quantity and price information</li>
+                    <li>Marketplace will be auto-detected</li>
+                </ul>
+                
+                <h6 class="text-success">Product Master Data</h6>
+                <ul class="small text-muted mb-3">
+                    <li>MSKU (Master SKU) column required</li>
+                    <li>Product title/name recommended</li>
+                    <li>Category and HSN code optional</li>
+                </ul>
+                
+                <h6 class="text-warning">SKU Mapping Data</h6>
+                <ul class="small text-muted mb-3">
+                    <li>Maps marketplace SKUs to MSKUs</li>
+                    <li>Should contain SKU and MSKU columns</li>
+                    <li>FSN/ASIN columns for marketplaces</li>
+                </ul>
+                
+                <div class="alert alert-info mt-3">
+                    <small>
+                        <i class="fas fa-lightbulb me-1"></i>
+                        Files are automatically processed and validated. 
+                        Any errors or unmapped SKUs will be reported.
+                    </small>
+                </div>
+            </div>
+        </div>
+        
+        <div class="card mt-3">
+            <div class="card-header">
+                <h5 class="card-title mb-0">
+                    <i class="fas fa-download me-2"></i>Sample Files
+                </h5>
+            </div>
+            <div class="card-body">
+                <p class="small text-muted">Download sample files to understand the expected format:</p>
+                
+                <div class="d-grid gap-2">
+                    <button class="btn btn-outline-primary btn-sm disabled">
+                        <i class="fas fa-file-csv me-1"></i>Sample Orders CSV
+                    </button>
+                    <button class="btn btn-outline-success btn-sm disabled">
+                        <i class="fas fa-file-excel me-1"></i>Sample Products Excel
+                    </button>
+                    <button class="btn btn-outline-warning btn-sm disabled">
+                        <i class="fas fa-file-csv me-1"></i>Sample Mappings CSV
+                    </button>
+                </div>
+                
+                <small class="text-muted mt-2 d-block">
+                    Sample files will be available after initial data upload.
+                </small>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Processing Status (Hidden by default) -->
+<div class="row mt-4" id="processingStatus" style="display: none;">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-body">
+                <div class="d-flex align-items-center">
+                    <div class="spinner-border text-primary me-3" role="status">
+                        <span class="visually-hidden">Loading...</span>
+                    </div>
+                    <div>
+                        <h6 class="mb-1">Processing file...</h6>
+                        <small class="text-muted">Please wait while we process and validate your data.</small>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const form = document.querySelector('form');
+    const processingStatus = document.getElementById('processingStatus');
+    
+    form.addEventListener('submit', function() {
+        processingStatus.style.display = 'block';
+        
+        // Scroll to processing status
+        processingStatus.scrollIntoView({ behavior: 'smooth' });
+        
+        // Disable form submission button
+        const submitBtn = form.querySelector('button[type="submit"]');
+        submitBtn.disabled = true;
+        submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Processing...';
+    });
+    
+    // File type information
+    const fileTypeSelect = document.getElementById('file_type');
+    const fileInput = document.getElementById('file');
+    
+    fileTypeSelect.addEventListener('change', function() {
+        const selectedType = this.value;
+        let helpText = 'Supported formats: CSV, Excel (.xlsx, .xls)';
+        
+        switch(selectedType) {
+            case 'orders':
+                helpText += ' - Order/sales data with SKU, quantity, price information';
+                break;
+            case 'products':
+                helpText += ' - Product master data with MSKU and product details';
+                break;
+            case 'mappings':
+                helpText += ' - SKU mapping data to link marketplace SKUs to MSKUs';
+                break;
+        }
+        
+        fileInput.nextElementSibling.textContent = helpText;
+    });
+});
+</script>
+{% endblock %}

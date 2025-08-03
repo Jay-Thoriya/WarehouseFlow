@@ -1,0 +1,281 @@
+{% extends "base.html" %}
+
+{% block title %}Analytics Dashboard - WMS{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-12">
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h1>
+                <i class="fas fa-chart-bar me-2"></i>Analytics Dashboard
+            </h1>
+            
+            <div class="btn-group" role="group">
+                <input type="radio" class="btn-check" name="timeRange" id="days7" value="7" {% if days == 7 %}checked{% endif %}>
+                <label class="btn btn-outline-primary" for="days7">7 Days</label>
+                
+                <input type="radio" class="btn-check" name="timeRange" id="days30" value="30" {% if days == 30 %}checked{% endif %}>
+                <label class="btn btn-outline-primary" for="days30">30 Days</label>
+                
+                <input type="radio" class="btn-check" name="timeRange" id="days90" value="90" {% if days == 90 %}checked{% endif %}>
+                <label class="btn btn-outline-primary" for="days90">90 Days</label>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Sales Trend Chart -->
+<div class="row mb-4">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="card-title mb-0">
+                    <i class="fas fa-chart-line me-2"></i>Sales Trend (Last {{ days }} Days)
+                </h5>
+            </div>
+            <div class="card-body">
+                <canvas id="salesTrendChart" height="80"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Charts Row -->
+<div class="row mb-4">
+    <div class="col-lg-6">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="card-title mb-0">
+                    <i class="fas fa-store me-2"></i>Sales by Marketplace
+                </h5>
+            </div>
+            <div class="card-body">
+                <canvas id="marketplaceChart" height="120"></canvas>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-lg-6">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="card-title mb-0">
+                    <i class="fas fa-map-marker-alt me-2"></i>Top States (by Orders)
+                </h5>
+            </div>
+            <div class="card-body">
+                <canvas id="stateChart" height="120"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Top Products Table -->
+<div class="row">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5 class="card-title mb-0">
+                    <i class="fas fa-trophy me-2"></i>Top Performing Products
+                </h5>
+                <small class="text-muted">Last {{ days }} days</small>
+            </div>
+            <div class="card-body">
+                {% if top_products %}
+                    <div class="table-responsive">
+                        <table class="table table-hover" id="topProductsTable">
+                            <thead>
+                                <tr>
+                                    <th>#</th>
+                                    <th>MSKU</th>
+                                    <th>Product Title</th>
+                                    <th>Total Quantity</th>
+                                    <th>Total Revenue</th>
+                                    <th>Avg. Price</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for product in top_products %}
+                                <tr>
+                                    <td>{{ loop.index }}</td>
+                                    <td><code>{{ product.msku }}</code></td>
+                                    <td>
+                                        <div class="text-truncate" style="max-width: 300px;" title="{{ product.title or 'N/A' }}">
+                                            {{ product.title or 'N/A' }}
+                                        </div>
+                                    </td>
+                                    <td>
+                                        <span class="badge bg-primary fs-6">{{ product.total_quantity }}</span>
+                                    </td>
+                                    <td>₹{{ '%.2f'|format(product.total_revenue or 0) }}</td>
+                                    <td>₹{{ '%.2f'|format((product.total_revenue or 0) / (product.total_quantity or 1)) }}</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% else %}
+                    <div class="text-center text-muted py-5">
+                        <i class="fas fa-chart-line fa-3x mb-3"></i>
+                        <h5>No Data Available</h5>
+                        <p>Upload order data to see analytics and insights.</p>
+                        <a href="{{ url_for('upload') }}" class="btn btn-primary">
+                            <i class="fas fa-upload me-2"></i>Upload Data
+                        </a>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // Time range selector
+    const timeRangeInputs = document.querySelectorAll('input[name="timeRange"]');
+    timeRangeInputs.forEach(input => {
+        input.addEventListener('change', function() {
+            const days = this.value;
+            window.location.href = `{{ url_for('dashboard') }}?days=${days}`;
+        });
+    });
+    
+    // Initialize DataTable for top products
+    if (document.getElementById('topProductsTable')) {
+        $('#topProductsTable').DataTable({
+            pageLength: 10,
+            order: [[3, 'desc']], // Sort by total quantity
+            columnDefs: [
+                { orderable: false, targets: 0 }
+            ]
+        });
+    }
+    
+    // Sales Trend Chart
+    const dailySales = {{ daily_sales | tojson | safe }};
+    if (dailySales && dailySales.length > 0) {
+        const ctx1 = document.getElementById('salesTrendChart').getContext('2d');
+        new Chart(ctx1, {
+            type: 'line',
+            data: {
+                labels: dailySales.map(item => item[0]),
+                datasets: [{
+                    label: 'Orders',
+                    data: dailySales.map(item => item[1]),
+                    borderColor: 'rgba(54, 162, 235, 1)',
+                    backgroundColor: 'rgba(54, 162, 235, 0.1)',
+                    tension: 0.4,
+                    yAxisID: 'y'
+                }, {
+                    label: 'Revenue (₹)',
+                    data: dailySales.map(item => item[2] || 0),
+                    borderColor: 'rgba(255, 99, 132, 1)',
+                    backgroundColor: 'rgba(255, 99, 132, 0.1)',
+                    tension: 0.4,
+                    yAxisID: 'y1'
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    y: {
+                        type: 'linear',
+                        display: true,
+                        position: 'left',
+                        title: {
+                            display: true,
+                            text: 'Orders'
+                        }
+                    },
+                    y1: {
+                        type: 'linear',
+                        display: true,
+                        position: 'right',
+                        title: {
+                            display: true,
+                            text: 'Revenue (₹)'
+                        },
+                        grid: {
+                            drawOnChartArea: false,
+                        },
+                    }
+                },
+                plugins: {
+                    legend: {
+                        position: 'top',
+                    }
+                }
+            }
+        });
+    }
+    
+    // Marketplace Chart
+    const marketplaceData = {{ marketplace_data | tojson | safe }};
+    if (marketplaceData && marketplaceData.length > 0) {
+        const ctx2 = document.getElementById('marketplaceChart').getContext('2d');
+        new Chart(ctx2, {
+            type: 'doughnut',
+            data: {
+                labels: marketplaceData.map(item => item[0] || 'Unknown'),
+                datasets: [{
+                    data: marketplaceData.map(item => item[1] || 0),
+                    backgroundColor: [
+                        'rgba(54, 162, 235, 0.8)',
+                        'rgba(255, 99, 132, 0.8)',
+                        'rgba(255, 205, 86, 0.8)',
+                        'rgba(75, 192, 192, 0.8)',
+                        'rgba(153, 102, 255, 0.8)',
+                        'rgba(255, 159, 64, 0.8)'
+                    ]
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: {
+                        position: 'bottom',
+                    }
+                }
+            }
+        });
+    }
+    
+    // State Chart
+    const stateData = {{ state_data | tojson | safe }};
+    if (stateData && stateData.length > 0) {
+        const ctx3 = document.getElementById('stateChart').getContext('2d');
+        new Chart(ctx3, {
+            type: 'bar',
+            data: {
+                labels: stateData.map(item => item[0] || 'Unknown'),
+                datasets: [{
+                    label: 'Orders',
+                    data: stateData.map(item => item[1] || 0),
+                    backgroundColor: 'rgba(75, 192, 192, 0.6)',
+                    borderColor: 'rgba(75, 192, 192, 1)',
+                    borderWidth: 1
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                indexAxis: 'y',
+                plugins: {
+                    legend: {
+                        display: false
+                    }
+                },
+                scales: {
+                    x: {
+                        beginAtZero: true
+                    }
+                }
+            }
+        });
+    }
+});
+</script>
+{% endblock %}
